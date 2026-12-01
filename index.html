@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de cupos de estudios</title>
+<style>
+:root{--ink:#1d2b34;--mut:#5d6b75;--line:#d5dde2;--bg:#f3f6f7;--pri:#0f6b6e;--ok:#2e8b57;--warn:#d9a000;--bad:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 20px;background:var(--pri);color:#fff}
+header h1{font-size:18px;margin:0;font-weight:600}
+header button{background:#fff2;color:#fff;border:1px solid #fff6;border-radius:6px;padding:6px 12px;cursor:pointer}
+main{max-width:1200px;margin:0 auto;padding:16px}
+#login{max-width:320px;margin:12vh auto;background:#fff;padding:24px;border:1px solid var(--line);border-radius:8px}
+#login h1{font-size:18px;margin:0 0 14px}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:3px}
+input,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn:disabled{background:#9aa8af;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:12px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.tab{flex:1;min-width:190px;text-align:left;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;cursor:pointer;font:inherit}
+.tab.on{border-color:var(--pri);box-shadow:inset 0 -3px 0 var(--pri)}
+.tab b{display:block}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--ok)}
+.warn .dot{background:var(--warn)}.bad .dot{background:var(--bad)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
+.big{font-size:28px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.note{background:#fff7e0;border-left:4px solid var(--warn);padding:8px 12px;margin:8px 0;border-radius:4px;font-size:14px}
+.msg{padding:8px 12px;border-radius:6px;margin-top:10px}
+.msg.e{background:#fdeaea;color:#8a2218}.msg.o{background:#e6f5ec;color:#1d6b40}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:#eaf0f2}
+.tag{background:#e3eefc;color:#1a4f9c;padding:1px 6px;border-radius:4px;font-size:12px}
+.x{background:none;border:0;color:var(--bad);cursor:pointer;font:inherit}
+.chk{display:flex;gap:8px;align-items:center;padding-top:22px}.chk input{width:auto}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <h1>Control de cupos</h1>
+  <label for="u">Usuario</label><input id="u" autocomplete="username" style="margin-bottom:10px">
+  <label for="p">Contraseña</label><input id="p" type="password" autocomplete="current-password" style="margin-bottom:14px">
+  <button class="btn" id="go" style="width:100%">Ingresar</button>
+  <div id="lerr" class="msg e" hidden></div>
+</div>
+
+<div id="app" hidden>
+<header><h1>Cupos de resonancias y tomografías</h1>
+  <div><span id="who"></span> <button id="out">Salir</button></div></header>
+<main>
+  <div class="row">
+    <div style="max-width:200px"><label for="mes">Mes</label><input id="mes" type="month"></div>
+    <button class="btn" id="csv" style="margin-left:auto">Exportar a CSV</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+
+  <section class="panel" id="adm" hidden>
+    <b>Límites del mes (solo administrador)</b>
+    <p style="margin:4px 0 10px;color:var(--mut)">Si no cargás un límite para un mes, queda en 0 y no se pueden cargar turnos de ese mes.</p>
+    <div class="grid" id="limf"></div>
+    <button class="btn" id="limsave" style="margin-top:10px">Guardar límites</button>
+    <div id="limmsg" class="msg" hidden></div>
+  </section>
+
+  <section class="panel">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px">
+      <div><span id="tname" style="font-weight:600"></span><div class="big" id="tcount"></div></div>
+      <div id="tstate" style="align-self:center"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <b>Cargar turno otorgado</b>
+    <div class="note">Si el estudio es de <b>alto campo</b>, cargalo igual y tildá la casilla del final: no ocupa cupo.</div>
+    <div class="note">Recordá colocar en <b>VM</b> una nota de turno que diga "OME aceptada en tal fecha y a tal hora". Si el turno se reprograma, ingresá también al <b>CUP</b> para reprogramar la fecha y el horario de aceptación.</div>
+    <div class="grid" style="margin-top:10px">
+      <div><label for="ome">Número de OME (13 dígitos)</label><input id="ome" inputmode="numeric" maxlength="13"></div>
+      <div><label for="afi">Número de afiliado (14 dígitos)</label><input id="afi" inputmode="numeric" maxlength="14"></div>
+      <div><label for="acc">¿OME aceptada?</label><select id="acc"><option value="">Elegir…</option><option>Sí</option><option>No</option></select></div>
+      <div><label for="fec">Fecha del turno</label><input id="fec" type="date"></div>
+      <div><label for="hor">Hora del turno</label><input id="hor" type="time"></div>
+      <div><label for="ape">Apellido del paciente</label><input id="ape"></div>
+      <div><label for="nom">Nombre del paciente</label><input id="nom"></div>
+      <div><label for="dni">DNI</label><input id="dni" inputmode="numeric" maxlength="8"></div>
+      <div class="chk"><input id="alto" type="checkbox"><label for="alto" style="margin:0;color:var(--ink)">Alto campo (no suma al cupo)</label></div>
+    </div>
+    <button class="btn" id="save" style="margin-top:12px">Guardar turno</button>
+    <div id="smsg" class="msg" hidden></div>
+  </section>
+
+  <section class="panel wrap">
+    <b>Turnos cargados</b>
+    <table><thead><tr><th>Fecha</th><th>Hora</th><th>Apellido</th><th>Nombre</th><th>DNI</th><th>OME</th><th>Afiliado</th><th>Aceptada</th><th>Alto campo</th><th>Cargó</th><th></th></tr></thead>
+    <tbody id="rows"></tbody></table>
+  </section>
+</main>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// 1) PEGAR AQUÍ LA CONFIGURACIÓN DE TU PROYECTO FIREBASE
+const firebaseConfig = {apiKey:"AIzaSyBSqL5nAilA5jynl83bxOB0NiP8Sb1vGow",authDomain:"cupos-pami.firebaseapp.com",projectId:"cupos-pami",storageBucket:"cupos-pami.firebasestorage.app",messagingSenderId:"941678878930",appId:"1:941678878930:web:5defeaf380b00887038d0b"};
+const DOM = "@cupos-fuesmen.app";   // dominio interno inventado (no es un mail real)
+const ADMIN = "emarchevsky";              // nombre de usuario del administrador
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth(), db = firebase.firestore();
+const TIPOS = {rm:"Resonancia", rmc:"Resonancia con contraste", tc:"Tomografía", tcc:"Tomografía con contraste"};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const hoy = new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString();
+let tipo = "rm", mes = hoy.slice(0,7), lim = {}, cnt = {}, rows = [], unsubs = [], uname = "";
+
+$("mes").value = mes;
+$("limf").innerHTML = Object.entries(TIPOS).map(([k,v]) => `<div><label for="l_${k}">${v}</label><input id="l_${k}" type="number" min="0" inputmode="numeric"></div>`).join("");
+["ome","afi","dni"].forEach(id => $(id).addEventListener("input", e => e.target.value = e.target.value.replace(/\D/g,"")));
+
+auth.onAuthStateChanged(u => {
+  unsubs.forEach(f => f()); unsubs = [];
+  $("login").hidden = !!u; $("app").hidden = !u;
+  if (!u) return;
+  uname = u.email.split("@")[0];
+  $("who").textContent = uname + "  ";
+  $("adm").hidden = uname.toLowerCase() !== ADMIN;
+  listen();
+});
+$("go").onclick = () => {
+  $("lerr").hidden = true;
+  auth.signInWithEmailAndPassword($("u").value.trim() + DOM, $("p").value)
+    .catch(() => { $("lerr").textContent = "Usuario o contraseña incorrectos."; $("lerr").hidden = false; });
+};
+$("p").addEventListener("keydown", e => e.key === "Enter" && $("go").click());
+$("out").onclick = () => auth.signOut();
+$("mes").onchange = e => { if (e.target.value) { mes = e.target.value; listen(); } };
+
+function listen() {
+  unsubs.forEach(f => f());
+  lim = {}; cnt = {}; rows = []; render();
+  unsubs = [
+    db.doc("limites/" + mes).onSnapshot(s => { lim = s.data() || {}; fillLim(); render(); }),
+    db.doc("conteo/" + mes).onSnapshot(s => { cnt = s.data() || {}; render(); }),
+    db.collection("turnos").where("mes","==",mes).onSnapshot(s => { rows = s.docs.map(d => ({id:d.id, ...d.data()})); render(); })
+  ];
+}
+function fillLim() { Object.keys(TIPOS).forEach(k => { if (document.activeElement.id !== "l_"+k) $("l_"+k).value = lim[k] ?? 0; }); }
+function estado(k) {
+  const l = lim[k] || 0, c = cnt[k] || 0;
+  if (l === 0) return {cls:"bad", txt:"Sin cupo configurado para este mes", full:true};
+  if (c >= l) return {cls:"bad", txt:"Cupo agotado", full:true};
+  if (c / l >= 0.8) return {cls:"warn", txt:`Quedan ${l-c}: cupo casi agotado`, full:false};
+  return {cls:"", txt:`Quedan ${l-c}`, full:false};
+}
+function render() {
+  $("tabs").innerHTML = Object.entries(TIPOS).map(([k,v]) => {
+    const e = estado(k);
+    return `<button class="tab ${k===tipo?"on":""} ${e.cls}" data-k="${k}"><b>${v}</b><span class="dot"></span>${cnt[k]||0} de ${lim[k]||0}</button>`;
+  }).join("");
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => { tipo = b.dataset.k; render(); });
+  const e = estado(tipo);
+  $("tname").textContent = TIPOS[tipo];
+  $("tcount").textContent = `${cnt[tipo]||0} de ${lim[tipo]||0}`;
+  $("tstate").innerHTML = `<span class="${e.cls}"><span class="dot"></span>${e.txt}</span>`;
+  const mine = rows.filter(r => r.tipo === tipo).sort((a,b) => (a.fecha+a.hora).localeCompare(b.fecha+b.hora));
+  $("rows").innerHTML = mine.map(r => `<tr><td>${esc(r.fecha)}</td><td>${esc(r.hora)}</td><td>${esc(r.apellido)}</td><td>${esc(r.nombre)}</td><td>${esc(r.dni)}</td><td>${esc(r.ome)}</td><td>${esc(r.afiliado)}</td><td>${esc(r.aceptada)}</td><td>${r.alto?'<span class="tag">Alto campo</span>':""}</td><td>${esc(r.usuario)}</td><td><button class="x" data-id="${r.id}">Anular</button></td></tr>`).join("")
+    || `<tr><td colspan="11" style="color:#5d6b75">Todavía no hay turnos cargados en esta pestaña para este mes.</td></tr>`;
+  document.querySelectorAll(".x").forEach(b => b.onclick = () => anular(b.dataset.id));
+}
+function msg(id, t, ok) { const m = $(id); m.textContent = t; m.className = "msg " + (ok ? "o" : "e"); m.hidden = false; }
+
+$("limsave").onclick = async () => {
+  const d = {};
+  Object.keys(TIPOS).forEach(k => d[k] = Math.max(0, parseInt($("l_"+k).value) || 0));
+  try { await db.doc("limites/" + mes).set(d); msg("limmsg", "Límites guardados para " + mes + ".", true); }
+  catch (e) { msg("limmsg", "No se pudo guardar: " + e.message, false); }
+};
+
+$("save").onclick = async () => {
+  const d = {tipo, ome:$("ome").value, afiliado:$("afi").value, aceptada:$("acc").value, fecha:$("fec").value, hora:$("hor").value,
+    apellido:$("ape").value.trim(), nombre:$("nom").value.trim(), dni:$("dni").value, alto:$("alto").checked};
+  let err = "";
+  if (!/^\d{13}$/.test(d.ome)) err = "El número de OME debe tener exactamente 13 dígitos.";
+  else if (!/^\d{14}$/.test(d.afiliado)) err = "El número de afiliado debe tener exactamente 14 dígitos.";
+  else if (!d.aceptada) err = "Indicá si la OME fue aceptada.";
+  else if (!d.fecha || !d.hora) err = "Completá la fecha y la hora del turno.";
+  else if (!d.apellido || !d.nombre) err = "Completá apellido y nombre del paciente.";
+  else if (!/^\d{7,8}$/.test(d.dni)) err = "El DNI debe tener 7 u 8 dígitos.";
+  if (err) return msg("smsg", err, false);
+  d.mes = d.fecha.slice(0,7); d.usuario = uname; d.creado = firebase.firestore.FieldValue.serverTimestamp();
+  $("save").disabled = true;
+  try {
+    const ref = db.collection("turnos").doc(), lr = db.doc("limites/"+d.mes), cr = db.doc("conteo/"+d.mes);
+    await db.runTransaction(async tx => {
+      const [ls, cs] = [await tx.get(lr), await tx.get(cr)];
+      const l = (ls.data() || {})[tipo] || 0, c = (cs.data() || {})[tipo] || 0;
+      if (!d.alto) {
+        if (l === 0) throw new Error("No hay cupo configurado para " + d.mes + ".");
+        if (c >= l) throw new Error("Cupo agotado: otra persona ocupó el último lugar. El turno no se guardó.");
+        tx.set(cr, {[tipo]: c + 1}, {merge:true});
+      }
+      tx.set(ref, d);
+    });
+    msg("smsg", "Turno guardado" + (d.alto ? " (alto campo, no suma al cupo)." : "."), true);
+    ["ome","afi","acc","fec","hor","ape","nom","dni"].forEach(id => $(id).value = "");
+    $("alto").checked = false;
+  } catch (e) { msg("smsg", e.message, false); }
+  $("save").disabled = false;
+};
+
+async function anular(id) {
+  if (!confirm("¿Anular este turno? Si no es de alto campo, libera un cupo.")) return;
+  try {
+    const tr = db.doc("turnos/" + id);
+    await db.runTransaction(async tx => {
+      const t = await tx.get(tr); if (!t.exists) return;
+      const x = t.data(), cr = db.doc("conteo/" + x.mes), cs = await tx.get(cr);
+      if (!x.alto) tx.set(cr, {[x.tipo]: Math.max(0, ((cs.data() || {})[x.tipo] || 0) - 1)}, {merge:true});
+      tx.delete(tr);
+    });
+  } catch (e) { alert("No se pudo anular: " + e.message); }
+}
+
+$("csv").onclick = () => {
+  const h = ["tipo","fecha","hora","apellido","nombre","dni","ome","afiliado","aceptada","alto","usuario"];
+  const q = v => '"' + String(v ?? "").replace(/"/g,'""') + '"';
+  const body = rows.sort((a,b) => (a.tipo+a.fecha+a.hora).localeCompare(b.tipo+b.fecha+b.hora)).map(r => h.map(k => q(k==="tipo" ? TIPOS[r.tipo] : k==="alto" ? (r.alto?"Sí":"No") : r[k])).join(";"));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + [h.join(";"), ...body].join("\n")], {type:"text/csv"}));
+  a.download = "turnos_" + mes + ".csv"; a.click();
+};
+</script>
+</body>
+</html>
